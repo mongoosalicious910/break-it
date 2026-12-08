@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Break It</title>
+<meta name="claude:search" content="Break It is a system design game where teams sabotage a working app architecture to hit specific failure objectives. Players flip settings, remove components and trigger events in a live diagram of a food ordering app or a roommate budget app, then check whether they broke it the right way. Looks like a whiteboard architecture diagram with traffic dots flowing between components.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE a playful demolition game for a club night
+   IDEA a construction-site sabotage kit: hazard tape, stencilled signs, chunky equipment tags
+   PICTURE the live system diagram on graph paper; components as hard-edged tags that tilt and stripe when they break
+   COLOUR hazard yellow and black; orange for Grab & Go, violet for Roommates; green/amber/red only for health
+   TYPE Bungee for signage, Space Grotesk for text, Space Mono for live numbers
+   LAYOUT black hazard bar, level tiles, objective slab, diagram board with toolbox at right; toolbox drops below under 1000px */
+:root{color-scheme:light dark;--bg:light-dark(#fff3bf,#141417);--paper:light-dark(#ffffff,#212127);--ink:light-dark(#121212,#f4f1e8);--dim:light-dark(#57534a,#a9a69d);--line:light-dark(#e6dcae,#34343c);--edge:light-dark(#121212,#e9e6dc);--sh:light-dark(#121212,#000000);--wire:light-dark(#9a937c,#6c6c76);--grid:light-dark(#f1ead0,#1b1b20);--ok:light-dark(#12924b,#3fd47f);--warn:light-dark(#d88400,#ffb020);--bad:light-dark(#e1261c,#ff5a4c);--gone:light-dark(#a09a85,#5e5e68);--hz:#ffd400;--acc:#ff6a2b;--accsoft:light-dark(#ffe3d4,#3a2219)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-app=room]{--acc:#9b74ff;--accsoft:light-dark(#ece4ff,#2a2340)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.num{font-family:"Space Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sign{font-family:Bungee,"Space Grotesk",sans-serif;font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(2.5vw,16px);background:#121212;color:#f4f1e8;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:repeating-linear-gradient(-45deg,var(--hz) 0 14px,#121212 14px 28px)}
+.logo{display:flex;align-items:baseline;gap:12px;margin-right:auto;flex-wrap:wrap}
+.logo h1{margin:0;font:400 34px/1 Bungee,sans-serif;color:var(--hz)}
+.logo span{color:#bdb8aa;font-size:14px}
+.switch{display:flex;background:#262626;border-radius:10px;padding:4px;gap:4px}
+.switch button{border:0;background:none;border-radius:7px;padding:8px 14px;min-height:40px;font-weight:700;color:#cfcabb}
+.switch button[aria-pressed=true]{background:var(--acc);color:#121212}
+.tb{border:2px solid #4a4a4a;background:transparent;color:#f4f1e8;border-radius:8px;padding:8px 12px;min-height:40px;font-weight:600}
+.tb.on{background:var(--hz);border-color:var(--hz);color:#121212}
+</style>
+<header class="top">
+  <div class="logo"><h1>Break It</h1><span id="tagline">Sabotage a working system, on purpose.</span></div>
+  <div class="switch" role="group" aria-label="App">
+    <button data-app="grab" id="app-grab">Ithaca Grab &amp; Go</button>
+    <button data-app="room" id="app-room">Roommate budget</button>
+  </div>
+  <button class="tb" id="fac" aria-pressed="false">Facilitator answers</button>
+  <button class="tb" id="theme">Dark mode</button>
+</header>
+
+<style>
+.wrap{max-width:1440px;margin:0 auto;padding:30px max(2.5vw,16px) 36px}
+.intro{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;margin:0 0 16px}
+.intro h2{margin:0;font:400 26px/1.1 Bungee,sans-serif}
+.intro p{margin:0;color:var(--dim);max-width:70ch}
+.missions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media(max-width:760px){.missions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mc{position:relative;text-align:left;background:var(--paper);border:2.5px solid var(--edge);border-radius:10px;padding:12px 14px;min-height:90px;box-shadow:4px 4px 0 var(--sh);transition:transform .12s,box-shadow .12s}
+.mc:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--sh)}
+.mc[aria-pressed=true]{background:var(--acc);color:#121212}
+.mc small{color:var(--dim);font-size:13px;font-weight:600;display:block}
+.mc[aria-pressed=true] small{color:#121212}
+.mc b{display:block;font-size:17px;margin:2px 0 8px;font-weight:700}
+.pips{display:flex;gap:5px}.pips i{width:12px;height:12px;border-radius:3px;border:2px solid currentColor}
+.pips i.u{background:currentColor}
+.stamp{position:absolute;right:8px;top:10px;transform:rotate(-11deg);border:3px solid var(--bad);background:var(--paper);color:var(--bad);font:400 14px/1 Bungee,sans-serif;padding:4px 7px 3px;border-radius:5px}
+.obj{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center;margin:20px 0;background:var(--paper);border:2.5px solid var(--edge);border-radius:12px;padding:16px 18px;box-shadow:6px 6px 0 var(--sh)}
+.obj p{margin:0;font-size:18px;font-weight:500}
+.obj .meta{color:var(--dim);font-size:14px;margin-top:4px}
+.obj .ans{margin-top:10px;font-size:14px;background:var(--hz);color:#121212;border-radius:6px;padding:6px 10px}
+.go{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.check{background:var(--hz);color:#121212;border:2.5px solid var(--edge);border-radius:10px;padding:10px 26px;min-height:50px;font:400 18px/1 Bungee,sans-serif;box-shadow:4px 4px 0 var(--sh);transition:transform .08s,box-shadow .08s}
+.check:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--sh)}
+.sec{background:var(--paper);border:2px solid var(--edge);border-radius:8px;padding:10px 14px;min-height:44px;font-weight:700;box-shadow:3px 3px 0 var(--sh)}
+.sec:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--sh)}
+.sec:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+@media(max-width:640px){.obj{grid-template-columns:minmax(0,1fr)}.go{justify-content:flex-start}}
+.result{grid-column:1/-1;border-radius:8px;padding:12px 14px;border:2.5px dashed var(--edge);font-size:15px}
+.result.win{border-style:solid;background:repeating-linear-gradient(-45deg,var(--hz) 0 18px,#ffe45c 18px 36px);color:#121212}
+.result b.k,.result b{font:400 20px/1 Bungee,sans-serif}
+.result .why{display:block;margin-top:6px;font-size:16px}
+.result .tag{display:inline-block;margin-top:8px;font-size:13px;background:#121212;color:var(--hz);border-radius:5px;padding:3px 10px;font-weight:700}
+</style>
+<div class="wrap">
+  <div class="intro"><h2 id="appname"></h2><p id="appdesc"></p></div>
+  <div class="missions" id="missions"></div>
+  <div class="obj" id="obj"></div>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px}
+@media(max-width:1000px){.main{grid-template-columns:minmax(0,1fr)}}
+.board{align-self:start;background:var(--paper);border:2.5px solid var(--edge);border-radius:14px;overflow:hidden;box-shadow:6px 6px 0 var(--sh)}
+.health{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:8px 18px;align-items:end;padding:14px 18px;border-bottom:2.5px solid var(--edge)}
+@media(max-width:640px){.health{grid-template-columns:repeat(2,minmax(0,1fr))}.health .hp{grid-column:1/-1}}
+.hp small,.st small{display:block;color:var(--dim);font-size:13px;font-weight:600}
+.hp b{font:400 46px/1 Bungee,sans-serif}
+.st b{font-size:20px}
+.dscroll{overflow-x:auto}
+.diagram{position:relative;height:600px;min-width:780px;background-color:var(--paper);background-image:linear-gradient(var(--grid) 1.5px,transparent 1.5px),linear-gradient(90deg,var(--grid) 1.5px,transparent 1.5px);background-size:28px 28px}
+.diagram canvas{position:absolute;inset:0;width:100%;height:100%}
+.card{position:absolute;transform:translate(-50%,-50%);width:14%;min-width:130px;background:var(--paper);border:2.5px solid var(--edge);border-radius:9px;padding:16px 10px 9px;font-size:13px;line-height:1.3;box-shadow:3px 3px 0 var(--sh);overflow:hidden}
+.card::before{content:"";position:absolute;left:0;right:0;top:0;height:7px;background:var(--ok)}
+.card h3{margin:0;font-size:14px;font-weight:700;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.card .s{color:var(--dim);font-size:12px;margin-top:2px}
+.card.warn::before{background:var(--warn)}
+.card.bad::before{height:9px;background:repeating-linear-gradient(-45deg,var(--bad) 0 7px,#121212 7px 14px)}
+.card.bad{border-color:var(--bad);animation:shake .45s infinite;box-shadow:3px 3px 0 var(--bad)}
+.card.gone{border:2.5px dashed var(--gone);background:transparent;color:var(--gone);box-shadow:none}
+.card.gone::before{display:none}.card.gone .bar{display:none}.card.gone .s{color:var(--gone)}
+@keyframes shake{0%,100%{transform:translate(-50%,-50%) rotate(-2deg)}50%{transform:translate(calc(-50% + 2px),-50%) rotate(-1deg)}}
+.bar{height:9px;border-radius:3px;border:1.5px solid var(--edge);margin:6px 0 3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);transition:width .4s}
+.warn>.bar i,.row.warn .bar i{background:var(--warn)}.bad>.bar i,.row.bad .bar i{background:var(--bad)}
+.badge{font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;background:#121212;color:var(--hz);white-space:nowrap}
+.badge.r{background:var(--bad);color:#fff}
+.row{margin-top:6px}.row .l{display:flex;justify-content:space-between;font-size:12px;font-weight:600}
+.row.gone{color:var(--gone)}.row.gone .bar{opacity:.3}
+.row.bad .l b{color:var(--bad)}
+.wdots{display:flex;gap:5px;margin-top:6px}.wdots i{width:13px;height:13px;border-radius:3px;border:1.5px solid var(--edge);background:var(--ok)}.wdots i.x{background:var(--bad)}
+.phone{width:19%;min-width:150px;border-radius:16px;padding:16px 10px 10px}
+.phone .ln{display:flex;justify-content:space-between;gap:6px;font-size:12px;padding:3px 0;border-top:1.5px dashed var(--line)}
+.phone .ln:first-of-type{border-top:0}
+.phone .ln b{font-weight:700}
+.phone .ln.badv b{color:var(--bad)}.phone .ln.stale b{color:var(--warn)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 18px;border-top:2.5px solid var(--edge);font-size:13px;color:var(--dim);font-weight:600}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+</style>
+<div class="main">
+  <section class="board" aria-label="Live system">
+    <div class="health" id="health"></div>
+    <div class="dscroll"><div class="diagram" id="diagram"><canvas id="cv"></canvas></div></div>
+    <div class="legend"><span><i style="background:var(--ink)"></i>Request</span><span><i style="background:var(--bad)"></i>Dropped</span><span><i style="background:var(--gone)"></i>Stale data</span><span><i style="background:var(--warn)"></i>Slow</span><span>Dashed card = removed</span></div>
+  </section>
+
+<style>
+.tools{background:var(--paper);border:2.5px solid var(--edge);border-radius:14px;padding:16px;align-self:start;box-shadow:6px 6px 0 var(--sh)}
+.tools h2{margin:0;font:400 22px/1 Bungee,sans-serif}
+.mv{display:flex;justify-content:space-between;align-items:center;margin:8px 0 6px;font-size:14px;font-weight:600;background:var(--bg);border-radius:6px;padding:6px 10px}
+.mv b{font-size:16px}
+.locked .mv{background:var(--bad);color:#fff}
+.tools h3{font:400 13px/1 Bungee,sans-serif;color:var(--dim);margin:16px 0 8px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:74px;border:2px solid var(--edge);background:var(--paper);border-radius:10px;padding:8px 4px;font-size:12px;font-weight:700;line-height:1.1;text-align:center;box-shadow:2px 2px 0 var(--sh);transition:transform .08s}
+.tile i.ti{font-size:28px}
+.tile:active{transform:translate(2px,2px);box-shadow:none}
+.tile .x{position:absolute;top:5px;right:6px;font-size:13px!important;opacity:.35}
+.tile[aria-pressed=true]{background:var(--acc);color:#121212}
+.tile[aria-pressed=true] .x{opacity:1}
+.tile.ev[aria-pressed=true]{background:var(--bad);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:2px 2px 0 var(--sh),0 0 0 4px color-mix(in srgb,var(--bad) 30%,transparent)}}
+.ctl{display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 8px;align-items:center;margin:0 0 10px}
+.ctl .ic{width:34px;height:34px;border-radius:8px;background:var(--bg);display:grid;place-items:center;font-size:19px;grid-row:span 2;align-self:start}
+.ctl.chg .ic{background:var(--hz);color:#121212}
+.ctl .lab{font-size:12px;font-weight:700;color:var(--dim);line-height:1.1}
+.seg{display:flex;gap:5px}
+.seg button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:1px;border:2px solid var(--edge);background:var(--paper);border-radius:8px;padding:4px 2px;min-height:44px;font-size:11px;font-weight:700;line-height:1.1}
+.seg button i.ti{font-size:19px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.seg.n button{font:700 15px/1 "Space Mono",monospace;justify-content:center}
+.locked .seg button:not([aria-pressed=true]),.locked .tile:not([aria-pressed=true]){opacity:.4}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.actions .sec{display:flex;align-items:center;justify-content:center;gap:6px}.actions i.ti{font-size:18px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--hz);color:#121212;border:2.5px solid #121212;box-shadow:4px 4px 0 #121212;padding:10px 18px;border-radius:8px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;z-index:5}
+.toast.on{opacity:1}
+.foot{color:var(--dim);font-size:13px;margin-top:18px}
+.foot button{background:none;border:0;color:inherit;text-decoration:underline;padding:0;font-weight:700}
+</style>
+  <aside class="tools" id="tools"></aside>
+</div>
+<p class="foot">Simplified model for teaching: numbers are illustrative, not measured. <button id="clear">Clear all stamps</button></p>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const f0=n=>Math.round(n).toLocaleString('en-US');
+const pct=n=>Math.round(n*100)+'%';
+const stat=u=>u>=1?'bad':u>=.8?'warn':'';
+
+/* ---------------- Ithaca Grab & Go ---------------- */
+const GRAB={
+ name:'Ithaca Grab & Go',desc:'Students order food from local spots. Order servers save orders, a queue sends tickets to restaurant tablets, and a payment service charges cards.',
+ controls:[
+  {sec:'Remove',id:'rm_cache',label:'Menu cache',type:'tog'},
+  {sec:'Remove',id:'rm_queue',label:'Order queue',type:'tog'},
+  {sec:'Remove',id:'rm_s3',label:'Order server 3',type:'tog'},
+  {sec:'Settings',id:'route',label:'Load balancer routing',type:'seg',def:'rr',opts:[['rr','Round robin'],['rest','By restaurant']]},
+  {sec:'Settings',id:'autoscale',label:'Autoscaling',type:'seg',def:'on',opts:[['on','On'],['off','Off']]},
+  {sec:'Settings',id:'retry',label:'Retries when a request fails',type:'seg',def:'none',opts:[['none','None'],['wait','Wait and retry'],['inst','Retry instantly']]},
+  {sec:'Settings',id:'dedupe',label:'Payment duplicate check',type:'seg',def:'on',opts:[['on','On'],['off','Off']]},
+  {sec:'Settings',id:'confirm',label:'Workers confirm an order',type:'seg',def:'deliv',opts:[['deliv','After tablet gets it'],['pick','On pickup']]},
+  {sec:'Settings',id:'workers',label:'Worker count',type:'seg',def:'4',opts:[['1','1'],['2','2'],['3','3'],['4','4'],['5','5']]},
+  {sec:'Events',id:'ev_viral',label:'A bagel shop goes viral',type:'tog'},
+  {sec:'Events',id:'ev_slowpay',label:'Payment service slows down',type:'tog'},
+  {sec:'Events',id:'ev_killw',label:'Kill a worker mid-order',type:'tog'}],
+ sim(c){
+  const ids=['s1','s2','s3'],live=ids.filter(s=>!(s==='s3'&&c.rm_s3));
+  const C=c.autoscale==='on'?600:200,T=450+(c.ev_viral?350:0);
+  const base={s1:0,s2:0,s3:0};
+  if(c.route==='rr')live.forEach(s=>base[s]=T/live.length);
+  else{live.forEach(s=>base[s]=450/live.length);if(c.ev_viral)base[live[0]]+=350}
+  const over=live.filter(s=>base[s]>C),okS=live.filter(s=>base[s]<=C);
+  const overflow=over.reduce((a,s)=>a+base[s]-C,0),mult={none:0,wait:.3,inst:3}[c.retry];
+  const fin={...base};if(okS.length&&mult)okS.forEach(s=>fin[s]+=overflow*mult/okS.length);
+  const down={},srv={};live.forEach(s=>{down[s]=fin[s]>C*1.5;srv[s]=down[s]?0:Math.min(fin[s],C)});
+  const S=Math.min(T,live.reduce((a,s)=>a+srv[s],0));
+  const reads=S*4*(c.rm_cache?1:.1),dbL=reads+S*.1,dbU=dbL/500,dbOK=Math.min(1,500/Math.max(1,dbL));
+  const O=S*.1*dbOK,nW=Math.max(0,+c.workers-(c.ev_killw?1:0)),wcap=nW*15;
+  let tabErr=0,lost=0,backlog=0;
+  if(c.rm_queue)tabErr=Math.max(0,O-30);
+  else{if(wcap<O)backlog=(O-wcap)*60;if(c.ev_killw&&c.confirm==='pick')lost=Math.max(1,O*.15)}
+  let payErr=0,doubles=0,charged=1;
+  if(c.ev_slowpay){if(c.retry==='none')payErr=O*.8;else if(c.dedupe==='off'){doubles=O*.8;charged=c.retry==='inst'?3:2}}
+  const errors=(T-S)+S*(1-dbOK)+tabErr+payErr;
+  const happy=Math.max(0,Math.min(1,1-(errors+lost+doubles)/T));
+  const maxU=Math.max(dbU,...live.map(s=>fin[s]/C));
+  const allDown=live.every(s=>down[s]);
+  const resp=allDown?null:180+900*Math.max(0,Math.min(maxU,3)-.7)+(c.ev_slowpay?600:0)+(backlog?400:0);
+  return {T,C,live,base,fin,down,S,reads,dbL,dbU,O,nW,wcap,backlog,lost,tabErr,payErr,doubles,charged,errors,happy,resp,
+   stats:[['Response time',resp==null?'timeout':f0(resp)+' ms',resp==null||resp>1500],['Errors',f0(errors)+'/s',errors>1],['Lost orders',f0(lost)+'/s',lost>0],['Double charges',f0(doubles)+'/s',doubles>0]]};
+ },
+ comps:{
+  users:{x:8,y:45,r:(c,o)=>({t:'Students',s:`<span class="num">${f0(o.T)}</span> req/s`,b:c.ev_viral?'<span class="badge">viral</span>':''})},
+  lb:{x:23,y:45,r:(c,o)=>({t:'Load balancer',s:c.route==='rr'?'Round robin':'By restaurant',u:o.T/5000,n:`${f0(o.T)} / 5,000`})},
+  srv:{x:40,y:45,w:15,r:(c,o)=>{const rows=['s1','s2','s3'].map((s,i)=>{const g=s==='s3'&&c.rm_s3,u=g?0:o.fin[s]/o.C,st=g?'gone':o.down[s]?'bad':stat(u);
+     return `<div class="row ${st}"><div class="l"><span>Server ${i+1}</span>${g?'<span>removed</span>':o.down[s]?'<b>down</b>':`<span class="num">${f0(o.fin[s])}/${o.C}</span>`}</div><div class="bar"><i style="width:${Math.min(100,u*100)}%"></i></div></div>`}).join('');
+   const w=o.live.map(s=>o.down[s]?2:o.fin[s]/o.C);
+   return {t:'Order servers',s:c.autoscale==='on'?'Autoscaling on':'Autoscaling off',html:rows,st:Math.max(...w)>=1?'bad':Math.max(...w)>=.8?'warn':''}}},
+  pay:{x:60,y:11,r:(c,o)=>({t:'Payment service',s:o.charged>1?`Charged <b class="num">${o.charged}x</b> per order`:o.payErr?'Timing out':'Charged 1x per order',b:c.ev_slowpay?'<span class="badge r">slow</span>':'',st:o.charged>1||o.payErr?'bad':c.ev_slowpay?'warn':''})},
+  cache:{x:60,y:38,rm:'rm_cache',r:(c,o)=>({t:'Menu cache',s:c.rm_cache?'removed':'Answers 90% of menu reads',u:c.rm_cache?0:o.S*4*.9/6000,n:c.rm_cache?'':`${f0(o.S*3.6)} hits/s`})},
+  db:{x:84,y:38,r:(c,o)=>({t:'Database',s:'Orders and menus',u:o.dbU,n:`${f0(o.dbL)}/500 ops/s`})},
+  queue:{x:60,y:69,rm:'rm_queue',r:(c,o)=>({t:'Order queue',s:c.rm_queue?'removed':o.backlog?`<span class="num">${f0(o.backlog)}</span> orders waiting`:'0 waiting',st:c.rm_queue?'gone':o.backlog?'warn':''})},
+  workers:{x:84,y:69,r:(c,o)=>({t:'Workers',s:`<span class="num">${f0(Math.min(o.O,o.wcap))} / ${f0(o.wcap)}</span> orders/s`,html:`<div class="wdots">${Array.from({length:+c.workers},(_,i)=>`<i class="${c.ev_killw&&i===0?'x':''}"></i>`).join('')}</div>`,st:c.rm_queue?'gone':o.lost?'bad':o.wcap<o.O?'warn':''})},
+  tablet:{x:84,y:90,r:(c,o)=>({t:'Restaurant tablets',s:o.lost?`<b style="color:var(--bad)">${f0(o.lost)}/s orders never arrive</b>`:o.tabErr?`Overwhelmed: max 30/s`:`<span class="num">${f0(o.O-o.lost)}</span> tickets/s`,st:o.tabErr?'bad':o.lost?'warn':''})}},
+ edges(c,o){const hot=Object.values(o.fin).some((v,i)=>o.live.includes(['s1','s2','s3'][i])&&v>o.C),r=o.S/450;
+  return [['users','lb','ok',o.T/450],['lb','srv',hot?'hot':'ok',o.T/450],
+   c.rm_cache?['srv','db',o.dbU>=1?'hot':'ok',r*1.5]:['srv','cache','ok',r],c.rm_cache?null:['cache','db',o.dbU>=1?'hot':'ok',r*.5],
+   c.rm_queue?['srv','tablet',o.tabErr?'hot':'ok',r*.6]:['srv','queue','ok',r*.6],c.rm_queue?null:['queue','workers',o.wcap<o.O?'slow':'ok',r*.6],c.rm_queue?null:['workers','tablet',o.lost?'lossy':'ok',r*.6],
+   ['srv','pay',o.doubles?'hot':c.ev_slowpay?'slow':'ok',r*.5]].filter(Boolean)},
+ missions:[
+  {name:'Slope Day meltdown',lim:1,obj:'It is the lunch rush. Overload the database while all three order servers stay green.',ans:'Remove the menu cache.',concept:'Caching',
+   check(c,o){const srvOK=!c.rm_s3&&o.live.every(s=>o.fin[s]<=o.C);
+    if(o.dbU>=1&&srvOK)return[1,`No cache: ${f0(o.S*4)} menu reads/s now hit a database rated for 500 ops/s. The servers are fine; the database drowns behind them.`];
+    if(o.dbU>=1)return[0,'The database is overloaded, but so is an order server. Only the database should be red.'];
+    return[0,`The database is at ${pct(o.dbU)} of capacity. What is protecting it from all those menu reads?`]}},
+  {name:'The ghost order',lim:2,obj:'A customer sees "Order placed!" but the restaurant never gets the ticket, and no error shows up anywhere.',ans:'Workers confirm on pickup, then kill a worker.',concept:'Queues and delivery guarantees',
+   check(c,o){if(o.lost>0&&o.tabErr<1&&o.payErr<1&&o.errors<1)return[1,'The worker told the queue "done" the moment it picked the order up, then crashed. The queue deleted the order, so nobody ever retries it. Silent loss.'];
+    if(o.tabErr>0)return[0,'Orders are failing, but customers see an error. The ghost order has to fail silently.'];
+    if(c.ev_killw)return[0,'A worker died, but the queue still had the order and handed it to another worker. When does the queue think an order is finished?'];
+    return[0,'Every order is reaching a tablet. Something between the queue and the tablet has to drop one quietly.']}},
+  {name:'Charged twice',lim:3,obj:'The payment service is having a slow afternoon. Make students pay twice for one order.',ans:'Slow the payment service, set retries to instant (or wait and retry), and turn off the duplicate check.',concept:'Retries and idempotency',
+   check(c,o){if(o.doubles>0)return[1,`Payments time out, the app retries, but the first charge already went through. With no duplicate check, each order is charged ${o.charged}x.`];
+    if(c.ev_slowpay&&o.payErr)return[0,'Payments are timing out and failing, so nobody gets charged twice. What does the app do after a timeout?'];
+    if(c.ev_slowpay&&c.dedupe==='on')return[0,'Retries are happening, but the payment service spots the repeat and ignores it.'];
+    return[0,'Payments are fast, so nothing ever needs a retry.']}},
+  {name:'The bagel domino',lim:4,obj:'Normal traffic. Server 1 falls over first, then the other two go down after it. The database must stay green, and you cannot remove servers.',ans:'Route by restaurant, bagel shop goes viral, autoscaling off, retries instant.',concept:'Hot partitions and cascading failure',
+   check(c,o){const all=o.live.length===3&&o.live.every(s=>o.down[s]);
+    if(c.rm_s3)return[0,'No removing servers for this one. Restore server 3.'];
+    if(o.dbU>=1)return[0,'The database went red. It has to survive while the servers fall.'];
+    if(all&&o.base.s1>o.C&&o.base.s2<=o.C&&o.base.s3<=o.C)return[1,'Routing by restaurant sent every bagel order to server 1, which fell over. Its rejected requests retried instantly onto servers 2 and 3, tripling their load. Down they went, one after another.'];
+    if(all)return[0,'Everything crashed at once. That is not a domino: server 1 must fail first while the others start healthy.'];
+    if(o.base.s1>o.C||o.down.s1)return[0,'Server 1 is down, but servers 2 and 3 are coping. What would push server 1\'s failed traffic onto them, hard?'];
+    if(c.ev_viral&&c.autoscale==='on')return[0,'The spike hit, but autoscaling quietly added capacity.'];
+    return[0,'All three servers share the load evenly. How could one server end up with much more than its share?']}}]
+};
+
+/* ---------------- Roommate budget ---------------- */
+const ROOM={
+ name:'Roommate budget',desc:'Alex, Jordan and Sam log shared expenses. Writes go to the primary database, which copies them to two replicas. Phones can keep an offline copy.',
+ controls:[
+  {sec:'Remove',id:'rm_a2',label:'App server 2',type:'tog'},
+  {sec:'Remove',id:'rm_r2',label:'Replica 2',type:'tog'},
+  {sec:'Settings',id:'repl',label:'Replication',type:'seg',def:'inst',opts:[['inst','Copy instantly'],['later','Copy a bit later']]},
+  {sec:'Settings',id:'reads',label:'Phones read from',type:'seg',def:'pri',opts:[['pri','Primary'],['rep','Replicas']]},
+  {sec:'Settings',id:'failover',label:'Who can take over as primary',type:'seg',def:'maj',opts:[['maj','Majority must agree'],['any','Any replica']]},
+  {sec:'Settings',id:'confirm',label:'Show "Saved" when',type:'seg',def:'disk',opts:[['disk','It is on disk'],['recv','Server receives it']]},
+  {sec:'Settings',id:'offline',label:'Offline editing',type:'seg',def:'off',opts:[['off','Off'],['on','On']]},
+  {sec:'Settings',id:'sync',label:'Phones sync',type:'seg',def:'inst',opts:[['inst','Instantly'],['wifi','Only on Wi-Fi']]},
+  {sec:'Settings',id:'conflict',label:'When two edits clash',type:'seg',def:'ask',opts:[['ask','Keep both and ask'],['lww','Last write wins']]},
+  {sec:'Settings',id:'clock',label:'Jordan\'s phone clock',type:'seg',def:'ok',opts:[['ok','Correct'],['off','5 min ahead']]},
+  {sec:'Events',id:'ev_cut',label:'Cut network between databases',type:'tog'},
+  {sec:'Events',id:'ev_crash',label:'Crash the primary',type:'tog'}],
+ sim(c){
+  const reps=['r1'].concat(c.rm_r2?[]:['r2']),cut=c.ev_cut,crash=c.ev_crash;
+  let prim=1,newP=null,alexErr=false,allErr=false;
+  if(cut){if(c.failover==='any'){prim=2;newP='r1'}else if(reps.length>(1+reps.length)/2){newP='r1';alexErr=true}else{allErr=true;prim=0}}
+  if(crash&&!cut)newP='r1';
+  const lag=c.repl==='later'||cut,lost40=crash&&c.confirm==='recv'&&lag;
+  const stale=c.reads==='rep'&&lag&&!allErr,two=prim===2;
+  const conflict=c.offline==='on'&&c.sync==='wifi';
+  let split='sam';if(conflict)split=c.conflict==='ask'?'ask':c.clock==='off'?'jordan':'sam';
+  const who=['Alex','Jordan','Sam'];
+  const phones=who.map((n,i)=>{const L=[];
+   const rentErr=allErr||(alexErr&&i===0),rentStale=!rentErr&&(alexErr||(stale&&i>0));
+   L.push(['Alex owes rent',rentErr?'Couldn\'t save':rentStale?'$600':'$0',rentErr?'badv':rentStale?'stale':'']);
+   L.push(['Groceries $40',lost40?'Missing':allErr?'Couldn\'t save':'Saved',lost40||allErr?'badv':'']);
+   L.push(['Grocery split',split==='ask'?'Pick a version':split==='jordan'?'Jordan\'s (older)':'Sam\'s (newest)',split==='jordan'?'badv':'']);
+   L.push(['House total',two?(i===0?'$1,300':'$1,270'):'$1,240',two?'badv':'']);
+   const good=L.every(l=>!l[2]);return{n,L,good}});
+  const happy=phones.filter(p=>p.good).length/3;
+  const errors=allErr?3:alexErr?1:0,staleFrac=stale?2/3:alexErr?2/3:0,lostEd=(lost40?1:0)+(split==='jordan'?1:0);
+  const resp=120-(c.reads==='rep'?30:0)-(c.confirm==='recv'?50:0)+(allErr?2000:0);
+  const a=c.rm_a2?120:60;
+  return {reps,prim,newP,alexErr,allErr,lost40,stale,two,conflict,split,phones,happy,errors,staleFrac,lostEd,resp,a,
+   stats:[['Response time',f0(resp)+' ms',resp>1500],['Errors',f0(errors),errors>0],['Stale reads',pct(staleFrac),staleFrac>0],['Lost or overwritten',f0(lostEd),lostEd>0]]};
+ },
+ comps:Object.assign({
+  lb:{x:31,y:50,r:(c,o)=>({t:'Load balancer',s:'Round robin',u:.04,n:'120 / 3,000'})},
+  srv:{x:48,y:50,w:13,r:(c,o)=>({t:'App servers',s:'Handle reads and writes',st:'',html:['a1','a2'].map((s,i)=>{const g=s==='a2'&&c.rm_a2;return `<div class="row ${g?'gone':''}"><div class="l"><span>Server ${i+1}</span>${g?'<span>removed</span>':`<span class="num">${o.a}/300</span>`}</div><div class="bar"><i style="width:${g?0:o.a/3}%"></i></div></div>`}).join('')})},
+  pri:{x:67,y:50,r:(c,o)=>({t:'Primary DB',s:c.ev_crash?'Crashed, restarting':o.alexErr||o.allErr?'Stepped down: minority':o.two?'Still thinks it is primary':'Takes every write',st:c.ev_crash?'bad':o.alexErr||o.allErr?'warn':o.two?'bad':'',b:c.ev_crash?'<span class="badge r">down</span>':o.two?'<span class="badge r">primary</span>':'<span class="badge">primary</span>'})},
+  r1:{x:88,y:24,r:(c,o)=>({t:'Replica 1',s:o.newP==='r1'?(o.two?'Also thinks it is primary':'Took over as primary'):c.repl==='later'?'Copies a bit later':'Up to date',st:o.two?'bad':o.lost40?'warn':'',b:o.newP==='r1'?`<span class="badge${o.two?' r':''}">primary</span>`:''})},
+  r2:{x:88,y:76,rm:'rm_r2',r:(c,o)=>({t:'Replica 2',s:c.rm_r2?'removed':c.repl==='later'||c.ev_cut?'Behind the primary':'Up to date'})}},
+  Object.fromEntries(['Alex','Jordan','Sam'].map((n,i)=>['p'+i,{x:11,y:[17,50,83][i],phone:1,r:(c,o)=>{const p=o.phones[i];return{t:n+'\'s phone',s:'',st:p.good?'':'bad',html:p.L.map(l=>`<div class="ln ${l[2]}"><span>${l[0]}</span><b>${l[1]}</b></div>`).join('')}}}]))),
+ edges(c,o){const E=[['p0','lb',o.phones[0].good?'ok':'hot',.6],['p1','lb',o.phones[1].good?'ok':o.stale?'stale':'hot',.6],['p2','lb',o.phones[2].good?'ok':o.stale?'stale':'hot',.6],['lb','srv','ok',1],
+  ['srv','pri',c.ev_crash||o.alexErr||o.allErr?'hot':'ok',.7]];
+  o.reps.forEach(r=>E.push(['pri',r,c.ev_cut?'cut':c.repl==='later'?'slow':'ok',.5]));
+  if(c.reads==='rep'||o.newP)o.reps.forEach(r=>E.push(['srv',r,o.stale?'stale':'dash',.5]));
+  return E},
+ missions:[
+  {name:'"You still owe $600"',lim:2,obj:'Alex paid rent, but at least 20% of roommate screens still say Alex owes $600, with zero errors.',ans:'Copy a bit later and read from replicas.',concept:'Replication lag and consistency',
+   check(c,o){if(o.staleFrac>=.2&&o.errors===0)return[1,'Writes land on the primary, but phones read from replicas that have not caught up yet. Two of three roommates see old data, and nothing looks broken.'];
+    if(o.staleFrac>0)return[0,'Old data is showing, but someone also got an error. The lie has to look perfectly healthy.'];
+    if(c.reads==='rep')return[0,'Phones read from replicas, but the replicas are perfectly up to date.'];
+    return[0,'Every phone reads from the primary, which always has the latest data.']}},
+  {name:'Two truths',lim:2,obj:'After a network glitch, two databases both think they are in charge and accept different expenses.',ans:'Cut the network and let any replica take over.',concept:'Consensus, quorum and split brain',
+   check(c,o){if(o.two)return[1,'The network split the databases. Replica 1 promoted itself without a majority vote, while the old primary kept going. Now Alex sees $1,300 and the others see $1,270. Split brain.'];
+    if(c.ev_cut)return[0,'The network split, but the majority rule made the old primary step down. Only one side is in charge.'];
+    return[0,'The databases can all talk to each other, so they agree on who is primary.']}},
+  {name:'The vanishing payment',lim:3,obj:'Jordan logs a $40 grocery payment and sees "Saved." The primary crashes, a replica takes over, and the payment is gone.',ans:'Show "Saved" when received, copy a bit later, crash the primary.',concept:'Durability: disk and replicas',
+   check(c,o){if(o.lost40)return[1,'"Saved" appeared before the payment hit disk, and the replica had not copied it yet. When the primary crashed, the only copy was in memory. Gone.'];
+    if(c.ev_crash&&c.confirm==='disk')return[0,'The primary crashed, but the payment was already on disk, so it came back on restart.'];
+    if(c.ev_crash)return[0,'The primary crashed, but the replica already had a copy of the payment and took over with it.'];
+    return[0,'Nothing has crashed. A saved payment cannot vanish while the primary is healthy.']}},
+  {name:'The overwritten split',lim:4,obj:'Jordan, then Sam, edit the same grocery bill. The newer edit silently vanishes, and nobody gets a conflict warning.',ans:'Offline editing on, sync only on Wi-Fi, last write wins, Jordan\'s clock 5 minutes ahead.',concept:'Conflict resolution and clock skew',
+   check(c,o){if(o.split==='jordan')return[1,'Both edits happened offline, so they clashed at sync. "Last write wins" trusted the timestamps, and Jordan\'s clock was 5 minutes fast, so Jordan\'s older edit looked newer. Sam\'s edit vanished.'];
+    if(o.split==='ask')return[0,'The edits clashed, but the app kept both and asked. Nothing vanished silently.'];
+    if(o.conflict)return[0,'An edit vanished, but it was the older one, which is what "last write wins" intends. How could the older one look newer?'];
+    if(c.offline==='on')return[0,'Phones edit offline, but they sync right away, so the two edits never overlap.'];
+    return[0,'Every edit goes straight to the server one at a time, so nothing clashes.']}}]
+};
+const APPS={grab:GRAB,room:ROOM};
+
+/* ---------------- state ---------------- */
+const defs=a=>Object.fromEntries(APPS[a].controls.map(k=>[k.id,k.type==='tog'?false:k.def]));
+let S={app:'grab',mi:{grab:0,room:0},ctrl:defs('grab'),hist:[],solved:{grab:[],room:[]},fac:false,theme:'',res:null};
+const A=()=>APPS[S.app],M=()=>A().missions[S.mi[S.app]];
+let O=A().sim(S.ctrl);
+let tT;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('on'),2400)};
+
+function reset(){S.ctrl=defs(S.app);S.hist=[];S.res=null}
+function act(id,val){
+ if(S.ctrl[id]===val)return;
+ if(S.hist.length>=M().lim){toast('Move limit reached. Undo or reset.');return}
+ S.hist.push({...S.ctrl});S.ctrl[id]=val;S.res=null;render();
+}
+
+/* ---------------- render ---------------- */
+function render(){
+ const a=A(),m=M(),c=S.ctrl;O=a.sim(c);
+ document.documentElement.dataset.app=S.app;
+ ['grab','room'].forEach(k=>$('app-'+k).setAttribute('aria-pressed',S.app===k));
+ $('fac').setAttribute('aria-pressed',S.fac);$('fac').classList.toggle('on',S.fac);
+ $('appname').textContent=a.name;$('appdesc').textContent=a.desc;
+ $('missions').innerHTML=a.missions.map((x,i)=>`<button class="mc" data-m="${i}" aria-pressed="${i===S.mi[S.app]}"><small>Mission ${i+1}</small><b>${x.name}</b><div class="pips" aria-label="${x.lim} moves">${Array.from({length:x.lim},(_,j)=>`<i class="${i===S.mi[S.app]&&j<S.hist.length?'u':''}"></i>`).join('')}</div>${S.solved[S.app].includes(i)?'<span class="stamp">BROKEN</span>':''}</button>`).join('');
+ const r=S.res;
+ $('obj').innerHTML=`<div><p>${m.obj}</p><div class="meta">Use at most ${m.lim} move${m.lim>1?'s':''}. Traffic stays at normal levels.</div>${S.fac?`<div class="ans"><b>Facilitator:</b> ${m.ans} <span style="color:var(--dim)">(${m.concept})</span></div>`:''}</div>
+  <div class="go"><button class="check" id="check">Check</button></div>
+  ${r?`<div class="result ${r[0]?'win':''}">${r[0]?'<b class="k">Broken!</b>':'<b>Not yet.</b>'}<span class="why">${r[1]}</span>${r[0]?`<span class="tag">${m.concept}</span>`:''}</div>`:''}`;
+ const hc=O.happy>=.95?'var(--ok)':O.happy>=.6?'var(--warn)':'var(--bad)';
+ $('health').innerHTML=`<div class="hp"><small>Happy clients</small><b class="num" style="color:${hc}">${pct(O.happy)}</b></div>`+O.stats.map(s=>`<div class="st"><small>${s[0]}</small><b class="num" style="color:${s[2]?'var(--bad)':'inherit'}">${s[1]}</b></div>`).join('');
+ cards();tools();
+}
+let built='';
+function cards(){
+ const a=A(),d=$('diagram'),c=S.ctrl;
+ if(built!==S.app){d.querySelectorAll('.card').forEach(e=>e.remove());Object.entries(a.comps).forEach(([id,k])=>{const e=document.createElement('div');e.className='card'+(k.phone?' phone':'');e.id='c-'+id;e.style.left=k.x+'%';e.style.top=k.y+'%';if(k.w)e.style.width=k.w+'%';d.appendChild(e)});built=S.app}
+ Object.entries(a.comps).forEach(([id,k])=>{const v=k.r(c,O),e=$('c-'+id),g=k.rm&&c[k.rm];
+  const st=g?'gone':v.st!==undefined?v.st:v.u!==undefined?stat(v.u):'';
+  e.className='card'+(k.phone?' phone':'')+(st?' '+st:'');
+  e.innerHTML=`<h3><span>${v.t}</span>${v.b||''}</h3>${v.s?`<div class="s">${v.s}</div>`:''}${v.u!==undefined&&!g?`<div class="bar"><i style="width:${Math.min(100,v.u*100)}%"></i></div><div class="s num">${v.n||''}</div>`:''}${v.html||''}`});
+}
+const IC={
+ rm_cache:['ti-bolt','Cache'],rm_queue:['ti-stack-2','Queue'],rm_s3:['ti-server','Server 3'],rm_a2:['ti-server','Server 2'],rm_r2:['ti-database','Replica 2'],
+ route:'ti-arrows-split','route:rr':['ti-rotate-clockwise','Rotate'],'route:rest':['ti-building-store','By shop'],
+ autoscale:'ti-trending-up','autoscale:on':['ti-trending-up','On'],'autoscale:off':['ti-minus','Off'],
+ retry:'ti-repeat','retry:none':['ti-ban','None'],'retry:wait':['ti-clock','Wait'],'retry:inst':['ti-bolt','Instant'],
+ dedupe:'ti-credit-card','dedupe:on':['ti-shield-check','On'],'dedupe:off':['ti-shield-off','Off'],
+ confirm:'ti-checks','confirm:deliv':['ti-device-tablet','Delivered'],'confirm:pick':['ti-hand-grab','Pickup'],
+ workers:'ti-users',
+ ev_viral:['ti-flame','Bagels go viral'],ev_slowpay:['ti-hourglass','Slow payments'],ev_killw:['ti-skull','Kill worker'],
+ repl:'ti-copy','repl:inst':['ti-bolt','Instant'],'repl:later':['ti-clock','Later'],
+ reads:'ti-eye','reads:pri':['ti-crown','Primary'],'reads:rep':['ti-copy','Replicas'],
+ failover:'ti-crown','failover:maj':['ti-users-group','Majority'],'failover:any':['ti-user','Anyone'],
+ 'confirm:disk':['ti-device-floppy','On disk'],'confirm:recv':['ti-inbox','Received'],
+ offline:'ti-plane','offline:off':['ti-wifi','Off'],'offline:on':['ti-wifi-off','On'],
+ sync:'ti-refresh','sync:inst':['ti-bolt','Instant'],'sync:wifi':['ti-wifi','Wi-Fi only'],
+ conflict:'ti-git-merge','conflict:ask':['ti-message-question','Ask'],'conflict:lww':['ti-clock','Last wins'],
+ clock:'ti-clock-hour-4','clock:ok':['ti-clock-check','Correct'],'clock:off':['ti-clock-exclamation','+5 min'],
+ ev_cut:['ti-plug-connected-x','Cut network'],ev_crash:['ti-server-off','Crash primary']};
+const icOf=(k,v)=>IC[k+':'+v]||['ti-point',v];
+function tools(){
+ const a=A(),c=S.ctrl,d=defs(S.app),lim=M().lim,locked=S.hist.length>=lim;
+ $('tools').className='tools'+(locked?' locked':'');
+ const tile=(k,ev)=>{const [ic,sh]=IC[k.id]||['ti-point',k.label];return `<button class="tile${ev?' ev':''}" data-t="${k.id}" aria-pressed="${!!c[k.id]}" title="${ev?'':'Remove: '}${k.label}" aria-label="${ev?'':'Remove '}${k.label}"><i class="ti ${ic}" aria-hidden="true"></i>${sh}${ev?'':'<i class="ti ti-trash x" aria-hidden="true"></i>'}</button>`};
+ const ctl=k=>{const n=k.id==='workers';return `<div class="ctl${c[k.id]!==d[k.id]?' chg':''}"><span class="ic"><i class="ti ${IC[k.id]||'ti-adjustments'}" aria-hidden="true"></i></span><div class="lab">${k.label}</div><div class="seg${n?' n':''}" role="group" aria-label="${k.label}">${k.opts.map(o=>{const [ic,sh]=icOf(k.id,o[0]);return `<button data-s="${k.id}" data-v="${o[0]}" aria-pressed="${c[k.id]===o[0]}" title="${o[1]}" aria-label="${o[1]}">${n?o[0]:`<i class="ti ${ic}" aria-hidden="true"></i>${sh}`}</button>`}).join('')}</div></div>`};
+ const by=s=>a.controls.filter(k=>k.sec===s);
+ $('tools').innerHTML=`<h2>Toolbox</h2><div class="mv"><span>Moves used</span><b class="num">${S.hist.length} / ${lim}</b></div>`+
+  `<h3>Remove</h3><div class="tiles">${by('Remove').map(k=>tile(k,0)).join('')}</div>`+
+  `<h3>Events</h3><div class="tiles">${by('Events').map(k=>tile(k,1)).join('')}</div>`+
+  `<h3>Settings</h3>${by('Settings').map(ctl).join('')}`+
+  `<div class="actions"><button class="sec" id="undo" ${S.hist.length?'':'disabled'}><i class="ti ti-arrow-back-up" aria-hidden="true"></i>Undo</button><button class="sec" id="reset"><i class="ti ti-refresh" aria-hidden="true"></i>Reset</button></div>`;
+}
+
+/* ---------------- canvas: traffic dots ---------------- */
+const cv=$('cv'),ctx=cv.getContext('2d'),RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let parts=[],last=0;
+function col(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+let colors={};function readColors(){const s=getComputedStyle($('diagram'));colors={ink:s.color,line:col('--line'),bad:col('--bad'),gone:col('--gone'),warn:col('--warn')};
+ const p=document.createElement('span');$('diagram').appendChild(p);['--ink','--wire','--bad','--gone','--warn'].forEach(v=>{p.style.color=`var(${v})`;colors[v.slice(2)]=getComputedStyle(p).color});p.remove()}
+function center(id){const e=$('c-'+id),d=$('diagram');if(!e)return null;const r=e.getBoundingClientRect(),q=d.getBoundingClientRect();return[r.left-q.left+r.width/2,r.top-q.top+r.height/2]}
+function frame(t){
+ const d=$('diagram'),W=d.clientWidth,H=d.clientHeight,dpr=devicePixelRatio||1;
+ if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ const dt=Math.min(.05,(t-last)/1000||0);last=t;
+ const E=A().edges(S.ctrl,O);
+ E.forEach(([a,b,k,rate],i)=>{const p=center(a),q=center(b);if(!p||!q)return;
+  ctx.lineWidth=k==='hot'?2.5:1.5;ctx.setLineDash(k==='dash'?[5,5]:[]);ctx.strokeStyle=k==='hot'?colors.bad:k==='slow'?colors.warn:colors.wire;
+  if(k==='cut'){const mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2,ux=(q[0]-p[0]),uy=(q[1]-p[1]),L=Math.hypot(ux,uy),g=14/L;
+   ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(mx-ux*g,my-uy*g);ctx.moveTo(mx+ux*g,my+uy*g);ctx.lineTo(q[0],q[1]);ctx.stroke();
+   ctx.strokeStyle=colors.bad;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(mx-7,my-7);ctx.lineTo(mx+7,my+7);ctx.moveTo(mx+7,my-7);ctx.lineTo(mx-7,my+7);ctx.stroke();return}
+  ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke();ctx.setLineDash([]);
+  if(!RM&&Math.random()<rate*dt*6)parts.push({e:a+'>'+b,t:0,fall:k==='hot'&&Math.random()<.45,lose:k==='lossy'&&Math.random()<.4,k});
+ });
+ const keys=new Set(E.map(e=>e[0]+'>'+e[1]));
+ parts=parts.filter(o=>keys.has(o.e)&&o.t<1&&(o.y||0)<60);
+ parts.forEach(o=>{const [a,b]=o.e.split('>'),p=center(a),q=center(b);if(!p||!q)return;
+  const e=E.find(x=>x[0]===a&&x[1]===b),k=e[2],sp=k==='slow'?.18:.45;
+  if(o.fall&&o.t>.55){o.y=(o.y||0)+90*dt}else o.t+=sp*dt;
+  if(o.lose&&o.t>.5){o.gone=(o.gone||0)+dt*3;if(o.gone>1){o.t=2;return}}
+  const x=p[0]+(q[0]-p[0])*o.t,y=p[1]+(q[1]-p[1])*o.t+(o.y||0);
+  ctx.globalAlpha=o.y?Math.max(0,1-o.y/60):o.gone?1-o.gone:1;
+  ctx.fillStyle=k==='hot'?colors.bad:k==='stale'?colors.gone:k==='slow'?colors.warn:colors.ink;
+  ctx.beginPath();ctx.arc(x,y,o.gone?3.5+o.gone*6:3.5,0,7);o.gone?(ctx.strokeStyle=ctx.fillStyle,ctx.lineWidth=1.5,ctx.stroke()):ctx.fill();ctx.globalAlpha=1});
+ if(RM)E.forEach(([a,b,k])=>{const p=center(a),q=center(b);if(!p||!q||k==='cut')return;ctx.fillStyle=k==='hot'?colors.bad:k==='stale'?colors.gone:colors.ink;[.35,.65].forEach(s=>{ctx.beginPath();ctx.arc(p[0]+(q[0]-p[0])*s,p[1]+(q[1]-p[1])*s,3.5,0,7);ctx.fill()})});
+ requestAnimationFrame(frame);
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.app&&b.dataset.app!==S.app){S.app=b.dataset.app;parts=[];reset();render()}
+ else if(b.dataset.m!==undefined){S.mi[S.app]=+b.dataset.m;reset();render()}
+ else if(b.dataset.t)act(b.dataset.t,!S.ctrl[b.dataset.t]);
+ else if(b.dataset.s)act(b.dataset.s,b.dataset.v);
+ else if(b.id==='undo'&&S.hist.length){S.ctrl=S.hist.pop();S.res=null;render()}
+ else if(b.id==='reset'){reset();render()}
+ else if(b.id==='check'){const r=M().check(S.ctrl,O);S.res=r;if(r[0]){const L=S.solved[S.app];if(!L.includes(S.mi[S.app]))L.push(S.mi[S.app])}render()}
+ else if(b.id==='fac'){S.fac=!S.fac;render()}
+ else if(b.id==='clear'){S.solved={grab:[],room:[]};render()}
+ else if(b.id==='theme'){const dark=isDark();S.theme=dark?'light':'dark';applyTheme()}
+});
+function isDark(){const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+function applyTheme(){if(S.theme)document.documentElement.dataset.theme=S.theme;$('theme').textContent=isDark()?'Light mode':'Dark mode';setTimeout(readColors,30)}
+new MutationObserver(()=>{$('theme').textContent=isDark()?'Light mode':'Dark mode';setTimeout(readColors,30)}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{applyTheme()});
+
+window.claude?.hot?.snapshot?.(()=>S);
+const start=d=>{if(d&&d.ctrl&&d.app)S=d;applyTheme();render();readColors();requestAnimationFrame(frame)};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
